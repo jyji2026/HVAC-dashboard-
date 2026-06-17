@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -694,6 +695,462 @@
         container.appendChild(row);
     });
 </script>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>公告板 · 自动滚屏增强</title>
+    <style>
+        /* ---------- 保留原有 board 风格，并融入滚屏容器 ---------- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #0b1a2f;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            padding: 1rem;
+        }
+        /* 主容器：完全保留原有 board 样式，并扩展为滚屏容器 */
+        .board {
+            width: 100%;
+            max-width: 820px;
+            background: linear-gradient(145deg, #1a2f4a, #0f1f33);
+            border-radius: 2.5rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+            padding: 2rem 1.5rem;
+            transition: all 0.2s;
+        }
+        /* 原有 board 标题 (可保留) */
+        .board-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.2rem;
+            padding: 0 0.3rem;
+            color: #b6d0ea;
+            letter-spacing: 0.04em;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            padding-bottom: 0.7rem;
+        }
+        .board-header h2 {
+            font-weight: 400;
+            font-size: 1.3rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .board-header h2 span {
+            background: rgba(70, 130, 200, 0.2);
+            padding: 0.1rem 0.9rem;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            color: #7aa9e0;
+            border: 1px solid rgba(255,255,255,0.04);
+        }
+        .status-indicator {
+            font-size: 0.85rem;
+            color: #8ab0e0;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.2rem 1rem;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.03);
+        }
 
+        /* ----- 滚屏视窗 (核心) ----- */
+        .scroll-viewport {
+            overflow: hidden;
+            border-radius: 1.8rem;
+            background: #0d1e30;
+            box-shadow: inset 0 8px 12px rgba(0,0,0,0.6);
+            padding: 0.25rem 0;
+            margin: 0.2rem 0 0.6rem 0;
+        }
+        .scroll-track {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            will-change: transform;
+            transform: translateY(0);
+        }
+        /* 每条公告卡片 – 完全兼容原有 board 条目样式 */
+        .scroll-item {
+            flex-shrink: 0;
+            padding: 1.6rem 2rem;
+            background: rgba(22, 44, 68, 0.6);
+            backdrop-filter: blur(2px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: #eaf2fb;
+            font-size: 1.5rem;
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            line-height: 1.5;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            border-left: 4px solid transparent;
+            transition: background 0.15s;
+        }
+        .scroll-item:first-child {
+            border-top: 1px solid rgba(255, 255, 255, 0.04);
+        }
+        .scroll-item:nth-child(odd) {
+            background: rgba(30, 55, 82, 0.5);
+        }
+        .scroll-item:nth-child(even) {
+            background: rgba(16, 35, 55, 0.7);
+        }
+        .scroll-item::before {
+            content: "▹";
+            color: #5f9eff;
+            font-size: 1.8rem;
+            line-height: 1;
+            opacity: 0.7;
+            margin-right: 0.2rem;
+            flex-shrink: 0;
+        }
+        .scroll-item:last-child {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        /* ----- 控制栏 (新增，与原board和谐) ----- */
+        .control-bar {
+            display: flex;
+            justify-content: center;
+            gap: 1.2rem;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+        }
+        .ctrl-btn {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #d3e2f5;
+            padding: 0.6rem 1.8rem;
+            border-radius: 3rem;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.25s;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            letter-spacing: 0.03em;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .ctrl-btn:hover {
+            background: rgba(70, 130, 200, 0.3);
+            border-color: #5f9eff;
+            color: white;
+            transform: scale(1.02);
+            box-shadow: 0 6px 14px rgba(0, 20, 50, 0.6);
+        }
+        .ctrl-btn:active {
+            transform: scale(0.96);
+        }
+        .ctrl-btn.stop {
+            background: rgba(200, 70, 70, 0.15);
+            border-color: rgba(255, 100, 100, 0.3);
+        }
+        .ctrl-btn.stop:hover {
+            background: rgba(200, 70, 70, 0.3);
+            border-color: #ff7a7a;
+        }
+        .ctrl-btn.reset {
+            background: rgba(70, 130, 200, 0.1);
+            border-color: rgba(70, 130, 200, 0.2);
+        }
+        .ctrl-btn.reset:hover {
+            background: rgba(70, 130, 200, 0.25);
+        }
+
+        .footer-note {
+            text-align: center;
+            margin-top: 1.2rem;
+            color: #4a6e92;
+            font-size: 0.8rem;
+            letter-spacing: 0.05em;
+            opacity: 0.7;
+        }
+
+        /* 响应式 */
+        @media (max-width: 600px) {
+            .board {
+                padding: 1rem 0.8rem;
+                border-radius: 1.8rem;
+            }
+            .scroll-item {
+                font-size: 1.1rem;
+                padding: 1.2rem 1.2rem;
+            }
+            .scroll-item::before {
+                font-size: 1.4rem;
+            }
+            .ctrl-btn {
+                padding: 0.4rem 1.2rem;
+                font-size: 0.9rem;
+            }
+            .board-header h2 {
+                font-size: 1.1rem;
+            }
+        }
+        @media (max-width: 420px) {
+            .scroll-item {
+                font-size: 1rem;
+                padding: 1rem 0.8rem;
+            }
+            .control-bar {
+                gap: 0.6rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="board">
+        <!-- 原有 board 头部 (保留) -->
+        <div class="board-header">
+            <h2>📋 公告板 <span>自动滚屏</span></h2>
+            <div class="status-indicator" id="statusBadge">● 滚动中</div>
+        </div>
+
+        <!-- 滚屏视窗：原有 board 内容全部放在这里 -->
+        <div class="scroll-viewport" id="viewport">
+            <div class="scroll-track" id="track">
+                <!-- 以下为原有公告条目，完全保留，并可自由增删改 -->
+                <div class="scroll-item">🌟 欢迎来到公告板</div>
+                <div class="scroll-item">📢 系统通知：服务器维护中</div>
+                <div class="scroll-item">🎯 今日目标：完成项目演示</div>
+                <div class="scroll-item">⚡ 自动滚屏 · 无缝循环</div>
+                <div class="scroll-item">💡 点击按钮控制播放/暂停</div>
+                <div class="scroll-item">🔁 内容可自由编辑</div>
+                <!-- 可继续添加更多条目，JS 会自动适配 -->
+            </div>
+        </div>
+
+        <!-- 控制栏 (新增) -->
+        <div class="control-bar">
+            <button class="ctrl-btn" id="playBtn" title="继续滚动">▶ 播放</button>
+            <button class="ctrl-btn stop" id="pauseBtn" title="暂停滚动">⏸️ 暂停</button>
+            <button class="ctrl-btn reset" id="resetBtn" title="重置到顶部">⟳ 重置</button>
+        </div>
+        <div class="footer-note">✦ 双倍列表 · 无限循环 ✦</div>
+    </div>
+
+    <script>
+        (function() {
+            "use strict";
+
+            // --- DOM 元素 ---
+            const track = document.getElementById('track');
+            const viewport = document.getElementById('viewport');
+            const playBtn = document.getElementById('playBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const statusBadge = document.getElementById('statusBadge');
+
+            // --- 状态 ---
+            let isPaused = false;
+            let animationFrame = null;
+            let startTime = 0;
+            let lastTimestamp = 0;
+            let currentOffset = 0;          // 当前 translateY 偏移 (px)
+
+            // --- 配置 ---
+            const TOTAL_ITEMS = 6;           // 原始条目数量（会根据实际 DOM 自动调整）
+            let itemHeight = 80;             // 动态测量
+            let totalHeight = 0;
+
+            // --- 克隆列表实现无缝循环 (双倍) ---
+            function buildDoubleTrack() {
+                const originalItems = track.querySelectorAll('.scroll-item');
+                if (originalItems.length === 0) return;
+
+                // 清空所有子节点，但保留原始（实际上我们保留原始，克隆追加）
+                // 但为了干净，先移除所有克隆（如果之前有）
+                // 但我们只执行一次，所以直接克隆追加
+                // 先判断是否已经克隆过（通过检查长度）
+                const currentCount = track.querySelectorAll('.scroll-item').length;
+                // 如果已经是双倍（原始+克隆），不再重复克隆
+                if (currentCount >= originalItems.length * 2) return;
+
+                // 克隆一份追加
+                const fragment = document.createDocumentFragment();
+                originalItems.forEach(item => {
+                    const clone = item.cloneNode(true);
+                    fragment.appendChild(clone);
+                });
+                track.appendChild(fragment);
+            }
+
+            // --- 测量单条高度 ---
+            function getSingleItemHeight() {
+                const firstItem = track.querySelector('.scroll-item');
+                if (!firstItem) return 80;
+                return firstItem.getBoundingClientRect().height;
+            }
+
+            // --- 动态获取原始条目数 (不包含克隆) ---
+            function getOriginalCount() {
+                const allItems = track.querySelectorAll('.scroll-item');
+                // 因为双倍，原始数量 = 总数 / 2
+                const total = allItems.length;
+                // 如果是奇数或者未克隆，直接返回实际数量（但我们会确保克隆）
+                if (total % 2 !== 0) return total;
+                return total / 2;
+            }
+
+            // --- 滚动更新 (requestAnimationFrame) ---
+            let originalCount = 6;
+
+            function updateScroll(timestamp) {
+                if (isPaused) {
+                    animationFrame = requestAnimationFrame(updateScroll);
+                    return;
+                }
+
+                if (startTime === 0) {
+                    startTime = timestamp;
+                }
+                if (lastTimestamp === 0) {
+                    lastTimestamp = timestamp;
+                }
+
+                const delta = timestamp - lastTimestamp;
+                const speed = 0.06; // px per ms
+                currentOffset += delta * speed;
+                lastTimestamp = timestamp;
+
+                // 取模循环 (基于原始条目总高度)
+                const maxOffset = itemHeight * originalCount;
+                if (currentOffset >= maxOffset && maxOffset > 0) {
+                    currentOffset = currentOffset % maxOffset;
+                }
+
+                track.style.transform = `translateY(-${currentOffset}px)`;
+                animationFrame = requestAnimationFrame(updateScroll);
+            }
+
+            // --- 控制函数 ---
+            function pauseScroll() {
+                if (isPaused) return;
+                isPaused = true;
+                if (animationFrame) {
+                    cancelAnimationFrame(animationFrame);
+                    animationFrame = null;
+                }
+                statusBadge.textContent = '⏸️ 已暂停';
+                statusBadge.style.color = '#f0b37a';
+                startTime = 0;
+                lastTimestamp = 0;
+            }
+
+            function playScroll() {
+                if (!isPaused) return;
+                isPaused = false;
+                startTime = 0;
+                lastTimestamp = 0;
+                if (animationFrame) {
+                    cancelAnimationFrame(animationFrame);
+                }
+                animationFrame = requestAnimationFrame(updateScroll);
+                statusBadge.textContent = '● 滚动中';
+                statusBadge.style.color = '#8ab0e0';
+            }
+
+            function resetScroll() {
+                currentOffset = 0;
+                track.style.transform = `translateY(0px)`;
+                if (isPaused) {
+                    startTime = 0;
+                    lastTimestamp = 0;
+                    statusBadge.textContent = '⏸️ 已暂停 (重置)';
+                } else {
+                    startTime = 0;
+                    lastTimestamp = 0;
+                    statusBadge.textContent = '● 滚动中';
+                    if (!animationFrame) {
+                        animationFrame = requestAnimationFrame(updateScroll);
+                    }
+                }
+            }
+
+            // --- 初始化 ---
+            function init() {
+                // 1. 确保原始条目存在，若空则填充默认 (兼容原有board)
+                let items = track.querySelectorAll('.scroll-item');
+                if (items.length === 0) {
+                    const defaults = [
+                        '🌟 欢迎来到公告板',
+                        '📢 系统通知：服务器维护中',
+                        '🎯 今日目标：完成项目演示',
+                        '⚡ 自动滚屏 · 无缝循环',
+                        '💡 点击按钮控制播放/暂停',
+                        '🔁 内容可自由编辑'
+                    ];
+                    defaults.forEach(text => {
+                        const div = document.createElement('div');
+                        div.className = 'scroll-item';
+                        div.textContent = text;
+                        track.appendChild(div);
+                    });
+                }
+
+                // 2. 克隆实现双倍 (无缝)
+                buildDoubleTrack();
+
+                // 3. 测量高度 & 获取原始数量
+                itemHeight = getSingleItemHeight();
+                originalCount = getOriginalCount();
+                // 如果 originalCount 为 0 则设默认
+                if (originalCount === 0) originalCount = 6;
+                totalHeight = itemHeight * originalCount;
+
+                // 4. 设置状态
+                statusBadge.textContent = '● 滚动中';
+                statusBadge.style.color = '#8ab0e0';
+
+                // 5. 启动动画
+                if (animationFrame) cancelAnimationFrame(animationFrame);
+                isPaused = false;
+                startTime = 0;
+                lastTimestamp = 0;
+                currentOffset = 0;
+                animationFrame = requestAnimationFrame(updateScroll);
+
+                // 6. 事件绑定
+                playBtn.addEventListener('click', playScroll);
+                pauseBtn.addEventListener('click', pauseScroll);
+                resetBtn.addEventListener('click', resetScroll);
+
+                // 7. 窗口resize重新测量
+                let resizeTimer;
+                window.addEventListener('resize', function() {
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(() => {
+                        const newHeight = getSingleItemHeight();
+                        if (Math.abs(newHeight - itemHeight) > 2) {
+                            itemHeight = newHeight;
+                            // 防止偏移超出
+                            const maxOff = itemHeight * originalCount;
+                            if (currentOffset > maxOff) {
+                                currentOffset = currentOffset % maxOff;
+                            }
+                        }
+                    }, 250);
+                });
+            }
+
+            // 启动
+            init();
+        })();
+    </script>
+</body>
+</html>
 </body>
 </html>
